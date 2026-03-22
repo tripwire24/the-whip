@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0a0a0f">
+<title>Sound Reflex</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    min-height: 100vh; min-height: 100dvh;
+    background: #0a0a0f; color: #fff;
+    font-family: 'Courier New', monospace;
+    display: flex; align-items: center; justify-content: center;
+    padding: 20px; overflow: hidden; position: relative;
+    -webkit-user-select: none; user-select: none;
+  }
+  /* Scanlines */
+  body::after {
+    content: ''; position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    pointer-events: none; z-index: 100;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.08) 2px, rgba(0,0,0,0.08) 4px);
+  }
+  #ambient {
+    position: fixed; top: -50%; left: -50%; width: 200%; height: 200%;
+    background: radial-gradient(circle at 50% 50%, rgba(255,45,85,0.05), transparent 50%);
+    transition: background 0.3s; pointer-events: none; z-index: 0;
+  }
+  #app { position: relative; z-index: 1; width: 100%; max-width: 420px; text-align: center; }
+
+  .screen { display: none; animation: fadeIn 0.4s ease; }
+  .screen.active { display: block; }
+
+  .subtitle { font-size: 14px; letter-spacing: 6px; color: #ff2d55; margin-bottom: 8px; text-transform: uppercase; }
+  .title {
+    font-size: 48px; font-weight: 900; margin-bottom: 8px;
+    background: linear-gradient(135deg, #ff2d55, #00e5ff, #ffea00);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0 20px rgba(255,45,85,0.4));
+  }
+  .tagline { color: #666; font-size: 13px; margin-bottom: 40px; letter-spacing: 2px; }
+
+  .card { background: #12121a; border-radius: 12px; padding: 20px; margin-bottom: 24px; border: 1px solid #1a1a2e; }
+  .card-label { font-size: 11px; color: #666; letter-spacing: 3px; margin-bottom: 16px; }
+
+  .sens-row { display: flex; gap: 8px; }
+  .sens-btn {
+    flex: 1; padding: 10px 0; border: 1px solid #222; border-radius: 8px;
+    background: transparent; color: #555; font-size: 12px; font-family: inherit;
+    cursor: pointer; text-transform: uppercase; letter-spacing: 2px; transition: all 0.2s;
+  }
+  .sens-btn.active { border-color: #ff2d55; background: rgba(255,45,85,0.15); color: #ff2d55; }
+
+  .btn-primary {
+    width: 100%; padding: 18px 0; font-size: 18px; font-weight: 900; font-family: inherit;
+    background: linear-gradient(135deg, #ff2d55, #ff6b8a); border: none; border-radius: 12px;
+    color: #fff; cursor: pointer; letter-spacing: 4px; text-transform: uppercase;
+    box-shadow: 0 0 30px rgba(255,45,85,0.4); transition: transform 0.1s;
+  }
+  .btn-primary:active { transform: scale(0.97); }
+
+  .btn-secondary {
+    width: 100%; padding: 14px 0; font-size: 13px; font-family: inherit;
+    background: transparent; border: 1px solid #222; border-radius: 12px;
+    color: #555; cursor: pointer; letter-spacing: 2px; margin-top: 12px;
+  }
+
+  .mic-error {
+    background: rgba(255,45,85,0.15); border: 1px solid #ff2d55;
+    border-radius: 8px; padding: 16px; margin-bottom: 24px; font-size: 13px; color: #ff6b8a;
+  }
+  .high-score-banner { color: #ffea00; font-size: 14px; margin-bottom: 24px; letter-spacing: 2px; }
+
+  .howto { text-align: left; }
+  .howto p { font-size: 13px; color: #888; line-height: 1.8; }
+
+  /* Calibrate */
+  .cal-ring {
+    width: 200px; height: 200px; border-radius: 50%; margin: 0 auto 24px;
+    border: 3px solid #222; display: flex; align-items: center; justify-content: center;
+    transition: border-color 0.1s, box-shadow 0.1s;
+  }
+  .cal-ring.hot { border-color: #76ff03; box-shadow: 0 0 40px rgba(118,255,3,0.3); }
+  .cal-val { font-size: 48px; font-weight: 900; color: #333; transition: color 0.1s; }
+  .cal-ring.hot .cal-val { color: #76ff03; }
+
+  .meter-bar { height: 6px; background: #1a1a2e; border-radius: 3px; overflow: hidden; margin-bottom: 8px; }
+  .meter-fill { height: 100%; border-radius: 3px; transition: width 0.05s; background: linear-gradient(90deg, #333, #555); }
+  .meter-fill.hot { background: linear-gradient(90deg, #76ff03, #00e5ff); }
+  .cal-info { font-size: 11px; color: #444; margin-bottom: 8px; }
+  .cal-hint { font-size: 13px; color: #666; margin-bottom: 24px; }
+
+  /* HUD */
+  .hud { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; padding: 0 4px; }
+  .hud-item { }
+  .hud-item.right { text-align: right; }
+  .hud-item.center { text-align: center; }
+  .hud-label { font-size: 11px; color: #555; letter-spacing: 2px; }
+  .hud-val { font-size: 28px; font-weight: 900; }
+  .hud-score { color: #ff2d55; }
+  .hud-time { color: #00e5ff; }
+  .hud-time.warn { color: #ffea00; }
+  .hud-time.crit { color: #ff2d55; animation: blink 0.5s infinite; }
+  .hud-combo { color: #ffea00; }
+
+  .timer-bar { height: 3px; background: #1a1a2e; border-radius: 2px; margin-bottom: 40px; overflow: hidden; }
+  .timer-fill { height: 100%; border-radius: 2px; transition: width 1s linear; background: #00e5ff; }
+  .timer-fill.warn { background: #ffea00; }
+  .timer-fill.crit { background: #ff2d55; }
+
+  /* Target zone */
+  .target-zone { height: 260px; display: flex; align-items: center; justify-content: center; position: relative; }
+  .target-wait { color: #222; font-size: 14px; letter-spacing: 4px; }
+
+  .target-container { text-align: center; position: relative; animation: targetPop 0.2s ease-out; }
+  .shrink-ring {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+    width: 180px; height: 180px; border-radius: 50%; border: 3px solid #fff;
+    opacity: 0.5; animation: shrinkRing 600ms linear forwards;
+  }
+  .target-circle {
+    width: 140px; height: 140px; border-radius: 50%;
+    border: 3px solid #fff; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; position: relative;
+  }
+  .target-icon { font-size: 36px; margin-bottom: 4px; }
+  .target-label { font-size: 18px; font-weight: 900; letter-spacing: 4px; }
+
+  .feedback {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+    animation: feedbackPop 0.5s ease-out forwards; text-align: center; pointer-events: none;
+  }
+  .feedback-text { font-weight: 900; }
+  .feedback-pts { font-size: 16px; color: #fff; margin-top: 4px; font-weight: 700; }
+
+  .mic-level { margin-top: 32px; }
+  .mic-meter { height: 4px; background: #1a1a2e; border-radius: 2px; overflow: hidden; }
+  .mic-fill { height: 100%; border-radius: 2px; transition: width 0.05s; background: #333; }
+  .mic-fill.hot { background: linear-gradient(90deg, #76ff03, #00e5ff); }
+  .mic-label { font-size: 10px; color: #333; margin-top: 6px; letter-spacing: 2px; }
+
+  /* Results */
+  .result-score {
+    font-size: 64px; font-weight: 900; margin-bottom: 4px;
+    background: linear-gradient(135deg, #ff2d55, #ffea00);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .result-label { font-size: 12px; color: #555; letter-spacing: 3px; margin-bottom: 32px; }
+  .new-hs {
+    background: rgba(255,234,0,0.1); border: 1px solid rgba(255,234,0,0.3);
+    border-radius: 8px; padding: 12px; margin-bottom: 24px; color: #ffea00;
+    font-size: 14px; letter-spacing: 3px; font-weight: 700;
+  }
+  .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 32px; }
+  .stat-card { background: #12121a; border-radius: 10px; padding: 16px; border: 1px solid #1a1a2e; }
+  .stat-label { font-size: 10px; color: #555; letter-spacing: 2px; margin-bottom: 6px; }
+  .stat-val { font-size: 24px; font-weight: 900; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes targetPop { 0% { transform: scale(0.5); opacity: 0; } 70% { transform: scale(1.1); } 100% { transform: scale(1); opacity: 1; } }
+  @keyframes feedbackPop { 0% { transform: translate(-50%,-50%) scale(0.8); opacity: 1; } 100% { transform: translate(-50%,-80%) scale(1.2); opacity: 0; } }
+  @keyframes shrinkRing { 0% { transform: translate(-50%,-50%) scale(1.4); opacity: 0.6; } 100% { transform: translate(-50%,-50%) scale(0.6); opacity: 0; } }
+  @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+</style>
+</head>
+<body>
+
+<div id="ambient"></div>
+
+<div id="app">
+  <!-- MENU -->
+  <div id="menu" class="screen active">
+    <div class="subtitle">▸ SOUND REFLEX ◂</div>
+    <div class="title">REACT.</div>
+    <p class="tagline">MAKE NOISE. HIT TARGETS. BEAT THE CLOCK.</p>
+    <div id="mic-error" class="mic-error" style="display:none"></div>
+    <div id="hs-banner" class="high-score-banner" style="display:none"></div>
+    <div class="card">
+      <div class="card-label">SENSITIVITY</div>
+      <div class="sens-row">
+        <button class="sens-btn" data-sens="low" onclick="setSens('low')">LOW</button>
+        <button class="sens-btn active" data-sens="medium" onclick="setSens('medium')">MEDIUM</button>
+        <button class="sens-btn" data-sens="high" onclick="setSens('high')">HIGH</button>
+      </div>
+    </div>
+    <button class="btn-primary" onclick="startGame()">▶ START GAME</button>
+    <button class="btn-secondary" onclick="startCalibration()">🎙️ TEST MICROPHONE</button>
+    <div class="card howto" style="margin-top:32px">
+      <div class="card-label">HOW TO PLAY</div>
+      <p>Targets appear on screen — clap, snap, or make any sharp sound to hit them before they disappear. Chain hits for combo multipliers up to 4×. You have 30 seconds.</p>
+    </div>
+  </div>
+
+  <!-- CALIBRATE -->
+  <div id="calibrate" class="screen">
+    <div style="font-size:12px;color:#666;letter-spacing:3px;margin-bottom:24px">MIC TEST</div>
+    <div class="cal-ring" id="cal-ring">
+      <div class="cal-val" id="cal-val">0</div>
+    </div>
+    <div class="meter-bar"><div class="meter-fill" id="cal-meter"></div></div>
+    <div class="cal-info" id="cal-info">Threshold: 25 | Current: 0</div>
+    <p class="cal-hint">Clap or snap — the ring should light up green. Adjust sensitivity if needed.</p>
+    <button class="btn-secondary" onclick="stopCalibration()" style="margin-top:0">← BACK</button>
+  </div>
+
+  <!-- PLAYING -->
+  <div id="playing" class="screen">
+    <div class="hud">
+      <div class="hud-item"><div class="hud-label">SCORE</div><div class="hud-val hud-score" id="g-score">0</div></div>
+      <div class="hud-item center"><div class="hud-label">TIME</div><div class="hud-val hud-time" id="g-time">30</div></div>
+      <div class="hud-item right"><div class="hud-label">COMBO</div><div class="hud-val hud-combo" id="g-combo">—</div></div>
+    </div>
+    <div class="timer-bar"><div class="timer-fill" id="g-timer-fill" style="width:100%"></div></div>
+    <div class="target-zone" id="target-zone">
+      <div class="target-wait" id="target-wait">GET READY...</div>
+      <div id="target-container" style="display:none"></div>
+      <div id="feedback" class="feedback" style="display:none"></div>
+    </div>
+    <div class="mic-level">
+      <div class="mic-meter"><div class="mic-fill" id="g-mic-fill"></div></div>
+      <div class="mic-label">🎙️ MIC LEVEL</div>
+    </div>
+  </div>
+
+  <!-- RESULTS -->
+  <div id="results" class="screen">
+    <div style="font-size:12px;color:#555;letter-spacing:4px;margin-bottom:8px">GAME OVER</div>
+    <div class="result-score" id="r-score">0</div>
+    <div class="result-label">POINTS</div>
+    <div id="r-new-hs" class="new-hs" style="display:none">★ NEW HIGH SCORE ★</div>
+    <div class="stats-grid">
+      <div class="stat-card"><div class="stat-label">HITS</div><div class="stat-val" id="r-hits" style="color:#76ff03">0</div></div>
+      <div class="stat-card"><div class="stat-label">MISSES</div><div class="stat-val" id="r-misses" style="color:#ff2d55">0</div></div>
+      <div class="stat-card"><div class="stat-label">MAX COMBO</div><div class="stat-val" id="r-combo" style="color:#ffea00">0×</div></div>
+      <div class="stat-card"><div class="stat-label">ACCURACY</div><div class="stat-val" id="r-acc" style="color:#00e5ff">—</div></div>
+    </div>
+    <button class="btn-primary" onclick="startGame()">▶ PLAY AGAIN</button>
+    <button class="btn-secondary" onclick="showScreen('menu')">← MENU</button>
+  </div>
+</div>
+
+<script>
+const GAME_DURATION = 30;
+const MIN_INTERVAL = 800;
+const MAX_INTERVAL = 2500;
+const HIT_WINDOW = 600;
+const PERFECT_WINDOW = 200;
+const COOLDOWN = 300;
+const SENS_MAP = { low: 40, medium: 25, high: 12 };
+const TARGETS = [
+  { label: "CLAP!", color: "#ff2d55", glow: "rgba(255,45,85,0.6)", icon: "👏" },
+  { label: "SNAP!", color: "#00e5ff", glow: "rgba(0,229,255,0.6)", icon: "🫰" },
+  { label: "HEY!", color: "#ffea00", glow: "rgba(255,234,0,0.6)", icon: "🗣️" },
+  { label: "NOW!", color: "#76ff03", glow: "rgba(118,255,3,0.6)", icon: "💥" },
+];
+
+let audioCtx = null, analyser = null, stream = null, raf = null;
+let sensitivity = "medium", threshold = 25;
+let gameActive = false, targetActive = false, targetTime = 0, lastTrigger = 0;
+let score = 0, combo = 0, maxCombo = 0, hits = 0, misses = 0, timeLeft = GAME_DURATION;
+let highScore = 0;
+let gameTimer = null, targetTimer = null, feedbackTimer = null;
+
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  if (id === 'menu') {
+    if (highScore > 0) {
+      const b = document.getElementById('hs-banner');
+      b.style.display = 'block';
+      b.textContent = '★ HIGH SCORE: ' + highScore;
+    }
+  }
+}
+
+function setSens(s) {
+  sensitivity = s;
+  threshold = SENS_MAP[s];
+  document.querySelectorAll('.sens-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.sens === s);
+  });
+}
+
+async function initAudio() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const source = audioCtx.createMediaStreamSource(stream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 512;
+    analyser.smoothingTimeConstant = 0.3;
+    source.connect(analyser);
+    document.getElementById('mic-error').style.display = 'none';
+    return true;
+  } catch (e) {
+    document.getElementById('mic-error').style.display = 'block';
+    document.getElementById('mic-error').textContent = 'Microphone access required. Please allow mic permissions and try again.';
+    return false;
+  }
+}
+
+function getVolume() {
+  if (!analyser) return 0;
+  const data = new Uint8Array(analyser.frequencyBinCount);
+  analyser.getByteFrequencyData(data);
+  let sum = 0;
+  for (let i = 0; i < data.length; i++) sum += data[i];
+  return sum / data.length;
+}
+
+// === CALIBRATION ===
+function startCalibration() {
+  initAudio().then(ok => {
+    if (!ok) return;
+    showScreen('calibrate');
+    function loop() {
+      const vol = getVolume();
+      const hot = vol > threshold;
+      const ring = document.getElementById('cal-ring');
+      const val = document.getElementById('cal-val');
+      const meter = document.getElementById('cal-meter');
+      const info = document.getElementById('cal-info');
+      ring.classList.toggle('hot', hot);
+      val.textContent = Math.round(vol);
+      meter.style.width = Math.min(vol / 80 * 100, 100) + '%';
+      meter.classList.toggle('hot', hot);
+      info.textContent = 'Threshold: ' + threshold + ' | Current: ' + Math.round(vol);
+      raf = requestAnimationFrame(loop);
+    }
+    raf = requestAnimationFrame(loop);
+  });
+}
+
+function stopCalibration() {
+  cancelAnimationFrame(raf);
+  showScreen('menu');
+}
+
+// === GAME ===
+function startGame() {
+  initAudio().then(ok => {
+    if (!ok) return;
+    score = 0; combo = 0; maxCombo = 0; hits = 0; misses = 0;
+    timeLeft = GAME_DURATION; gameActive = true; targetActive = false;
+    threshold = SENS_MAP[sensitivity];
+
+    document.getElementById('g-score').textContent = '0';
+    document.getElementById('g-combo').textContent = '—';
+    document.getElementById('g-time').textContent = GAME_DURATION;
+    document.getElementById('g-time').className = 'hud-val hud-time';
+    document.getElementById('g-timer-fill').style.width = '100%';
+    document.getElementById('g-timer-fill').className = 'timer-fill';
+    document.getElementById('target-wait').style.display = 'block';
+    document.getElementById('target-wait').textContent = 'GET READY...';
+    document.getElementById('target-container').style.display = 'none';
+    document.getElementById('feedback').style.display = 'none';
+
+    showScreen('playing');
+
+    // Audio monitoring loop
+    function monitor() {
+      if (!gameActive) return;
+      const vol = getVolume();
+      const micFill = document.getElementById('g-mic-fill');
+      micFill.style.width = Math.min(vol / 60 * 100, 100) + '%';
+      micFill.classList.toggle('hot', vol > threshold);
+
+      if (targetActive && vol > threshold && Date.now() - lastTrigger > COOLDOWN) {
+        lastTrigger = Date.now();
+        const reaction = Date.now() - targetTime;
+        if (reaction <= HIT_WINDOW) {
+          const isPerfect = reaction <= PERFECT_WINDOW;
+          const pts = isPerfect ? 150 : 100;
+          combo++;
+          hits++;
+          if (combo > maxCombo) maxCombo = combo;
+          const mult = Math.min(1 + Math.floor(combo / 3) * 0.5, 4);
+          const total = Math.round(pts * mult);
+          score += total;
+          targetActive = false;
+
+          document.getElementById('g-score').textContent = score;
+          document.getElementById('g-combo').textContent = combo + '×';
+          document.getElementById('target-container').style.display = 'none';
+          showFeedback(isPerfect ? 'perfect' : 'hit', total);
+        }
+      }
+      raf = requestAnimationFrame(monitor);
+    }
+    raf = requestAnimationFrame(monitor);
+
+    setTimeout(() => spawnTarget(), 1500);
+
+    gameTimer = setInterval(() => {
+      timeLeft--;
+      document.getElementById('g-time').textContent = timeLeft;
+      const pct = (timeLeft / GAME_DURATION) * 100;
+      const fill = document.getElementById('g-timer-fill');
+      fill.style.width = pct + '%';
+
+      const timeEl = document.getElementById('g-time');
+      if (timeLeft <= 5) { timeEl.className = 'hud-val hud-time crit'; fill.className = 'timer-fill crit'; }
+      else if (timeLeft <= 10) { timeEl.className = 'hud-val hud-time warn'; fill.className = 'timer-fill warn'; }
+
+      if (timeLeft <= 0) endGame();
+    }, 1000);
+  });
+}
+
+function spawnTarget() {
+  if (!gameActive) return;
+  const t = TARGETS[Math.floor(Math.random() * TARGETS.length)];
+  targetActive = true;
+  targetTime = Date.now();
+
+  document.getElementById('target-wait').style.display = 'none';
+  const container = document.getElementById('target-container');
+  container.style.display = 'block';
+  container.innerHTML = `
+    <div class="target-container">
+      <div class="shrink-ring" style="border-color:${t.color}"></div>
+      <div class="target-circle" style="border-color:${t.color};background:radial-gradient(circle,${t.color}22,${t.color}08);box-shadow:0 0 60px ${t.glow}">
+        <div class="target-icon">${t.icon}</div>
+        <div class="target-label" style="color:${t.color}">${t.label}</div>
+      </div>
+    </div>`;
+
+  document.getElementById('ambient').style.background =
+    `radial-gradient(circle at 50% 50%, ${t.glow.replace('0.6','0.15')}, transparent 50%)`;
+
+  const missTimeout = setTimeout(() => {
+    if (targetActive && gameActive) {
+      targetActive = false;
+      combo = 0; misses++;
+      document.getElementById('g-combo').textContent = '—';
+      container.style.display = 'none';
+      showFeedback('miss', 0);
+    }
+  }, HIT_WINDOW + 200);
+
+  const next = MIN_INTERVAL + Math.random() * (MAX_INTERVAL - MIN_INTERVAL);
+  targetTimer = setTimeout(() => {
+    clearTimeout(missTimeout);
+    if (targetActive) {
+      targetActive = false; combo = 0; misses++;
+      document.getElementById('g-combo').textContent = '—';
+      container.style.display = 'none';
+    }
+    spawnTarget();
+  }, next);
+}
+
+function showFeedback(type, pts) {
+  const el = document.getElementById('feedback');
+  const color = type === 'miss' ? '#ff2d55' : type === 'perfect' ? '#ffea00' : '#76ff03';
+  const shadow = type === 'miss' ? 'rgba(255,45,85,0.8)' : type === 'perfect' ? 'rgba(255,234,0,0.8)' : 'rgba(118,255,3,0.8)';
+  const text = type === 'miss' ? 'MISS' : type === 'perfect' ? '★ PERFECT ★' : 'HIT!';
+  const size = type === 'perfect' ? '28px' : '22px';
+
+  el.innerHTML = `<div class="feedback-text" style="font-size:${size};color:${color};text-shadow:0 0 20px ${shadow}">${text}</div>` +
+    (pts > 0 ? `<div class="feedback-pts">+${pts}</div>` : '');
+  el.style.display = 'block';
+
+  // Re-trigger animation
+  el.style.animation = 'none';
+  el.offsetHeight;
+  el.style.animation = 'feedbackPop 0.5s ease-out forwards';
+
+  clearTimeout(feedbackTimer);
+  feedbackTimer = setTimeout(() => { el.style.display = 'none'; }, 700);
+}
+
+function endGame() {
+  gameActive = false; targetActive = false;
+  clearInterval(gameTimer);
+  clearTimeout(targetTimer);
+  cancelAnimationFrame(raf);
+
+  const isNew = score > highScore && score > 0;
+  if (score > highScore) highScore = score;
+
+  document.getElementById('r-score').textContent = score;
+  document.getElementById('r-hits').textContent = hits;
+  document.getElementById('r-misses').textContent = misses;
+  document.getElementById('r-combo').textContent = maxCombo + '×';
+  document.getElementById('r-acc').textContent = (hits + misses > 0) ? Math.round(hits / (hits + misses) * 100) + '%' : '—';
+  document.getElementById('r-new-hs').style.display = isNew ? 'block' : 'none';
+  document.getElementById('ambient').style.background = 'radial-gradient(circle at 50% 50%, rgba(255,45,85,0.05), transparent 50%)';
+
+  showScreen('results');
+}
+</script>
+</body>
+</html>
